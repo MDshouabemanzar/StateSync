@@ -1,0 +1,715 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated Firebase user profile (PII isolated under owner path).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified user email address."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "email", "name", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Cloud-persisted workshop metadata, brief, notes, workflow stage, filters, and view state.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "integer",
+          "description": "Numeric workspace identifier."
+        },
+        "activeProjectId": {
+          "type": "integer",
+          "description": "Active project identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Workspace title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Short project summary."
+        },
+        "currentPage": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Restorable route path."
+        },
+        "activeTab": {
+          "type": "string",
+          "enum": ["overview", "tasks", "notes", "activity"],
+          "maxLength": 20,
+          "description": "Active workspace tab."
+        },
+        "workflowStage": {
+          "type": "string",
+          "enum": ["planning", "design", "development", "review", "release"],
+          "maxLength": 20,
+          "description": "Current workflow stage."
+        },
+        "selectedTasks": {
+          "type": "array",
+          "description": "Selected task IDs (bounded max 200)."
+        },
+        "taskFilter": {
+          "type": "string",
+          "enum": ["all", "open", "completed", "selected"],
+          "maxLength": 20,
+          "description": "Active task filter."
+        },
+        "taskStageFilter": {
+          "type": "string",
+          "enum": ["all", "planning", "design", "development", "review", "release"],
+          "maxLength": 20,
+          "description": "Active stage filter."
+        },
+        "taskSort": {
+          "type": "string",
+          "enum": ["order", "priority", "title"],
+          "maxLength": 20,
+          "description": "Task sort order."
+        },
+        "taskViewMode": {
+          "type": "string",
+          "enum": ["list", "board"],
+          "maxLength": 20,
+          "description": "Tasks view mode (List or Stage Board)."
+        },
+        "searchQuery": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Task search query."
+        },
+        "editorContent": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Project implementation brief."
+        },
+        "notesContent": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Cross-device handoff notes."
+        },
+        "ui": {
+          "type": "object",
+          "description": "Restorable UI metadata (sidebarOpen, scrollPosition)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic cloud version."
+        },
+        "taskCount": {
+          "type": "integer",
+          "description": "Total tasks in this workspace."
+        },
+        "completedTaskCount": {
+          "type": "integer",
+          "description": "Completed tasks count."
+        },
+        "hasConflict": {
+          "type": "boolean",
+          "description": "Whether an unresolved conflict exists."
+        },
+        "sourceDeviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Device ID of last cloud write."
+        },
+        "sourceDeviceName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Device name of last cloud write."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        },
+        "lastCloudSavedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest explicit or synced cloud save."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "activeProjectId",
+        "ownerId",
+        "projectName",
+        "description",
+        "currentPage",
+        "activeTab",
+        "workflowStage",
+        "selectedTasks",
+        "taskFilter",
+        "taskStageFilter",
+        "taskSort",
+        "taskViewMode",
+        "searchQuery",
+        "editorContent",
+        "notesContent",
+        "ui",
+        "version",
+        "taskCount",
+        "completedTaskCount",
+        "hasConflict",
+        "sourceDeviceId",
+        "sourceDeviceName",
+        "createdAt",
+        "updatedAt",
+        "lastCloudSavedAt"
+      ]
+    },
+    "WorkspaceTask": {
+      "title": "WorkspaceTask",
+      "description": "Task item stored in a workspace subcollection so summaries and compressed image attachments stay within document limits.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Task numeric identifier."
+        },
+        "workspaceId": {
+          "type": "integer",
+          "description": "Parent workspace identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Task title."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Task summary."
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 260000,
+          "description": "Optional compressed data URL attachment."
+        },
+        "imageName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Original image filename."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion flag."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "maxLength": 16,
+          "description": "Task priority."
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Task assignee."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["planning", "design", "development", "review", "release"],
+          "maxLength": 20,
+          "description": "Task workflow stage."
+        },
+        "clientCreatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Client ISO timestamp when task was created."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Client ISO timestamp when task was last edited."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "ownerId",
+        "title",
+        "summary",
+        "imageDataUrl",
+        "imageName",
+        "completed",
+        "priority",
+        "assignee",
+        "stage",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSnapshot": {
+      "title": "WorkspaceSnapshot",
+      "description": "Immutable versioned workspace snapshot for Recovery Center restore.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "integer"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "projectName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "currentPage": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "activeTab": {
+          "type": "string",
+          "enum": ["overview", "tasks", "notes", "activity"],
+          "maxLength": 20
+        },
+        "workflowStage": {
+          "type": "string",
+          "enum": ["planning", "design", "development", "review", "release"],
+          "maxLength": 20
+        },
+        "selectedTasks": {
+          "type": "array"
+        },
+        "taskFilter": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "taskStageFilter": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "taskSort": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "taskViewMode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "searchQuery": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "editorContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "notesContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "tasksSummary": {
+          "type": "array"
+        },
+        "ui": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "workspaceName",
+        "ownerId",
+        "version",
+        "deviceId",
+        "deviceName",
+        "projectName",
+        "currentPage",
+        "activeTab",
+        "workflowStage",
+        "selectedTasks",
+        "taskFilter",
+        "taskStageFilter",
+        "taskSort",
+        "taskViewMode",
+        "searchQuery",
+        "editorContent",
+        "notesContent",
+        "tasksSummary",
+        "ui",
+        "createdAt"
+      ]
+    },
+    "WorkspaceConflict": {
+      "title": "WorkspaceConflict",
+      "description": "Optimistic concurrency conflict record requiring user resolution.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "workspaceId": {
+          "type": "integer"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "operationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "baseVersion": {
+          "type": "integer"
+        },
+        "serverVersion": {
+          "type": "integer"
+        },
+        "conflictedFields": {
+          "type": "array"
+        },
+        "serverEditorContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "serverNotesContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "serverWorkflowStage": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "serverSelectedTasks": {
+          "type": "array"
+        },
+        "incomingEditorContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "incomingNotesContent": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "incomingWorkflowStage": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "incomingSelectedTasks": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["UNRESOLVED", "RESOLVED"],
+          "maxLength": 20
+        },
+        "resolutionStrategy": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "workspaceName",
+        "ownerId",
+        "operationId",
+        "deviceId",
+        "deviceName",
+        "baseVersion",
+        "serverVersion",
+        "conflictedFields",
+        "serverEditorContent",
+        "serverNotesContent",
+        "serverWorkflowStage",
+        "serverSelectedTasks",
+        "incomingEditorContent",
+        "incomingNotesContent",
+        "incomingWorkflowStage",
+        "incomingSelectedTasks",
+        "status",
+        "resolutionStrategy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "Registered browser/device identity for cross-device recovery and revocation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["desktop", "tablet", "mobile"],
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "OFFLINE", "REVOKED"],
+          "maxLength": 16
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "revokedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "deviceType",
+        "status",
+        "lastSeen",
+        "lastSyncAt",
+        "revokedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncLog": {
+      "title": "SyncLog",
+      "description": "Cloud sync, save-to-cloud, conflict, and restore audit entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "integer"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "operationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SYNCED", "CONFLICT", "RESTORED", "RESOLVED", "REJECTED"],
+          "maxLength": 20
+        },
+        "version": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "workspaceName",
+        "deviceId",
+        "deviceName",
+        "operationId",
+        "status",
+        "version",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Owner-isolated user profile document."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "#/entities/Workspace"
+      },
+      "description": "User-owned cloud workspace state and metadata."
+    },
+    "/users/{userId}/workspaces/{workspaceId}/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceTask"
+      },
+      "description": "Task documents belonging to a user workspace."
+    },
+    "/users/{userId}/workspaces/{workspaceId}/snapshots/{versionId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceSnapshot"
+      },
+      "description": "Immutable versioned workspace snapshots for Recovery Center."
+    },
+    "/users/{userId}/workspaces/{workspaceId}/conflicts/{conflictId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceConflict"
+      },
+      "description": "Optimistic concurrency conflict records for a workspace."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/Device"
+      },
+      "description": "Registered user devices."
+    },
+    "/users/{userId}/syncLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/SyncLog"
+      },
+      "description": "Immutable cloud sync and Save-to-Cloud audit log entries."
+    }
+  }
+}

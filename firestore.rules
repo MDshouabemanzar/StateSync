@@ -1,0 +1,480 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isServerTimestamp(ts) {
+      return ts is timestamp
+        && ts >= request.time - duration.value(10, 's')
+        && ts <= request.time + duration.value(10, 's');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidWorkflowStage(stage) {
+      return stage is string && stage.size() <= 20 && stage in ['planning', 'design', 'development', 'review', 'release'];
+    }
+
+    function isValidWorkspaceTab(tab) {
+      return tab is string && tab.size() <= 20 && tab in ['overview', 'tasks', 'notes', 'activity'];
+    }
+
+    function isValidTaskFilter(filter) {
+      return filter is string && filter.size() <= 20 && filter in ['all', 'open', 'completed', 'selected'];
+    }
+
+    function isValidTaskStageFilter(filter) {
+      return filter is string && filter.size() <= 20 && filter in ['all', 'planning', 'design', 'development', 'review', 'release'];
+    }
+
+    function isValidTaskSort(sort) {
+      return sort is string && sort.size() <= 20 && sort in ['order', 'priority', 'title'];
+    }
+
+    function isValidTaskViewMode(mode) {
+      return mode is string && mode.size() <= 20 && mode in ['list', 'board'];
+    }
+
+    function isValidPriority(priority) {
+      return priority is string && priority.size() <= 16 && priority in ['low', 'medium', 'high'];
+    }
+
+    function isValidDeviceType(deviceType) {
+      return deviceType is string && deviceType.size() <= 16 && deviceType in ['desktop', 'tablet', 'mobile'];
+    }
+
+    function isValidDeviceStatus(status) {
+      return status is string && status.size() <= 16 && status in ['ACTIVE', 'OFFLINE', 'REVOKED'];
+    }
+
+    function isValidLogStatus(status) {
+      return status is string && status.size() <= 20 && status in ['SYNCED', 'CONFLICT', 'RESTORED', 'RESOLVED', 'REJECTED'];
+    }
+
+    function isValidUiState(ui) {
+      return ui is map
+        && ui.keys().hasAll(['sidebarOpen', 'scrollPosition'])
+        && ui.keys().hasOnly(['sidebarOpen', 'scrollPosition'])
+        && ui.sidebarOpen is bool
+        && ui.scrollPosition is int
+        && ui.scrollPosition >= 0;
+    }
+
+    function isValidSelectedTasks(selectedTasks) {
+      return selectedTasks is list
+        && selectedTasks.size() <= 200
+        && (selectedTasks.size() == 0 || selectedTasks[0] is int);
+    }
+
+    // Standalone validation blueprints (zero existing()/diff() calls)
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.photoUrl is string && data.photoUrl.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+        'workspaceId', 'activeProjectId', 'ownerId', 'projectName', 'description',
+        'currentPage', 'activeTab', 'workflowStage', 'selectedTasks', 'taskFilter',
+        'taskStageFilter', 'taskSort', 'taskViewMode', 'searchQuery', 'editorContent',
+        'notesContent', 'ui', 'version', 'taskCount', 'completedTaskCount', 'hasConflict',
+        'sourceDeviceId', 'sourceDeviceName', 'createdAt', 'updatedAt', 'lastCloudSavedAt'
+      ])
+        && data.keys().hasOnly([
+        'workspaceId', 'activeProjectId', 'ownerId', 'projectName', 'description',
+        'currentPage', 'activeTab', 'workflowStage', 'selectedTasks', 'taskFilter',
+        'taskStageFilter', 'taskSort', 'taskViewMode', 'searchQuery', 'editorContent',
+        'notesContent', 'ui', 'version', 'taskCount', 'completedTaskCount', 'hasConflict',
+        'sourceDeviceId', 'sourceDeviceName', 'createdAt', 'updatedAt', 'lastCloudSavedAt'
+      ])
+        && data.workspaceId is int && data.workspaceId > 0
+        && data.activeProjectId is int && data.activeProjectId > 0
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 120
+        && data.description is string && data.description.size() <= 500
+        && data.currentPage is string && data.currentPage.size() <= 200
+        && isValidWorkspaceTab(data.activeTab)
+        && isValidWorkflowStage(data.workflowStage)
+        && isValidSelectedTasks(data.selectedTasks)
+        && isValidTaskFilter(data.taskFilter)
+        && isValidTaskStageFilter(data.taskStageFilter)
+        && isValidTaskSort(data.taskSort)
+        && isValidTaskViewMode(data.taskViewMode)
+        && data.searchQuery is string && data.searchQuery.size() <= 200
+        && data.editorContent is string && data.editorContent.size() <= 50000
+        && data.notesContent is string && data.notesContent.size() <= 50000
+        && isValidUiState(data.ui)
+        && data.version is int && data.version >= 1
+        && data.taskCount is int && data.taskCount >= 0 && data.taskCount <= 200
+        && data.completedTaskCount is int && data.completedTaskCount >= 0 && data.completedTaskCount <= 200
+        && data.hasConflict is bool
+        && data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128
+        && data.sourceDeviceName is string && data.sourceDeviceName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastCloudSavedAt is timestamp;
+    }
+
+    function isValidWorkspaceTask(data) {
+      return data.keys().hasAll([
+        'id', 'workspaceId', 'ownerId', 'title', 'summary', 'imageDataUrl',
+        'imageName', 'completed', 'priority', 'assignee', 'stage',
+        'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'id', 'workspaceId', 'ownerId', 'title', 'summary', 'imageDataUrl',
+        'imageName', 'completed', 'priority', 'assignee', 'stage',
+        'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+      ])
+        && data.id is int && data.id > 0
+        && data.workspaceId is int && data.workspaceId > 0
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() <= 2000
+        && data.imageDataUrl is string && data.imageDataUrl.size() <= 260000
+        && data.imageName is string && data.imageName.size() <= 120
+        && data.completed is bool
+        && isValidPriority(data.priority)
+        && data.assignee is string && data.assignee.size() <= 80
+        && isValidWorkflowStage(data.stage)
+        && data.clientCreatedAt is string && data.clientCreatedAt.size() <= 64
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSnapshot(data) {
+      return data.keys().hasAll([
+        'workspaceId', 'workspaceName', 'ownerId', 'version', 'deviceId', 'deviceName',
+        'projectName', 'currentPage', 'activeTab', 'workflowStage', 'selectedTasks',
+        'taskFilter', 'taskStageFilter', 'taskSort', 'taskViewMode', 'searchQuery',
+        'editorContent', 'notesContent', 'tasksSummary', 'ui', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+        'workspaceId', 'workspaceName', 'ownerId', 'version', 'deviceId', 'deviceName',
+        'projectName', 'currentPage', 'activeTab', 'workflowStage', 'selectedTasks',
+        'taskFilter', 'taskStageFilter', 'taskSort', 'taskViewMode', 'searchQuery',
+        'editorContent', 'notesContent', 'tasksSummary', 'ui', 'createdAt'
+      ])
+        && data.workspaceId is int && data.workspaceId > 0
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 120
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.version is int && data.version >= 1
+        && data.deviceId is string && data.deviceId.size() <= 128
+        && data.deviceName is string && data.deviceName.size() <= 120
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 120
+        && data.currentPage is string && data.currentPage.size() <= 200
+        && isValidWorkspaceTab(data.activeTab)
+        && isValidWorkflowStage(data.workflowStage)
+        && isValidSelectedTasks(data.selectedTasks)
+        && isValidTaskFilter(data.taskFilter)
+        && isValidTaskStageFilter(data.taskStageFilter)
+        && isValidTaskSort(data.taskSort)
+        && isValidTaskViewMode(data.taskViewMode)
+        && data.searchQuery is string && data.searchQuery.size() <= 200
+        && data.editorContent is string && data.editorContent.size() <= 50000
+        && data.notesContent is string && data.notesContent.size() <= 50000
+        && data.tasksSummary is list && data.tasksSummary.size() <= 200 && (data.tasksSummary.size() == 0 || data.tasksSummary[0] is map)
+        && isValidUiState(data.ui)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceConflict(data) {
+      return data.keys().hasAll([
+        'id', 'workspaceId', 'workspaceName', 'ownerId', 'operationId', 'deviceId', 'deviceName',
+        'baseVersion', 'serverVersion', 'conflictedFields', 'serverEditorContent', 'serverNotesContent',
+        'serverWorkflowStage', 'serverSelectedTasks', 'incomingEditorContent', 'incomingNotesContent',
+        'incomingWorkflowStage', 'incomingSelectedTasks', 'status', 'resolutionStrategy',
+        'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'id', 'workspaceId', 'workspaceName', 'ownerId', 'operationId', 'deviceId', 'deviceName',
+        'baseVersion', 'serverVersion', 'conflictedFields', 'serverEditorContent', 'serverNotesContent',
+        'serverWorkflowStage', 'serverSelectedTasks', 'incomingEditorContent', 'incomingNotesContent',
+        'incomingWorkflowStage', 'incomingSelectedTasks', 'status', 'resolutionStrategy',
+        'createdAt', 'updatedAt'
+      ])
+        && data.id is int && data.id > 0
+        && data.workspaceId is int && data.workspaceId > 0
+        && data.workspaceName is string && data.workspaceName.size() <= 120
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.operationId is string && data.operationId.size() > 0 && data.operationId.size() <= 128
+        && data.deviceId is string && data.deviceId.size() <= 128
+        && data.deviceName is string && data.deviceName.size() <= 120
+        && data.baseVersion is int && data.baseVersion >= 1
+        && data.serverVersion is int && data.serverVersion >= 1
+        && data.conflictedFields is list && data.conflictedFields.size() <= 20 && (data.conflictedFields.size() == 0 || data.conflictedFields[0] is string)
+        && data.serverEditorContent is string && data.serverEditorContent.size() <= 50000
+        && data.serverNotesContent is string && data.serverNotesContent.size() <= 50000
+        && isValidWorkflowStage(data.serverWorkflowStage)
+        && isValidSelectedTasks(data.serverSelectedTasks)
+        && data.incomingEditorContent is string && data.incomingEditorContent.size() <= 50000
+        && data.incomingNotesContent is string && data.incomingNotesContent.size() <= 50000
+        && isValidWorkflowStage(data.incomingWorkflowStage)
+        && isValidSelectedTasks(data.incomingSelectedTasks)
+        && data.status is string && data.status.size() <= 20 && data.status in ['UNRESOLVED', 'RESOLVED']
+        && data.resolutionStrategy is string && data.resolutionStrategy.size() <= 20 && data.resolutionStrategy in ['', 'SERVER', 'LOCAL', 'KEEP_BOTH']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'deviceType', 'status', 'lastSeen', 'lastSyncAt', 'revokedAt', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'deviceType', 'status', 'lastSeen', 'lastSyncAt', 'revokedAt', 'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidDeviceType(data.deviceType)
+        && isValidDeviceStatus(data.status)
+        && data.lastSeen is timestamp
+        && data.lastSyncAt is string && data.lastSyncAt.size() <= 64
+        && data.revokedAt is string && data.revokedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncLog(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'workspaceId', 'workspaceName', 'deviceId', 'deviceName',
+        'operationId', 'status', 'version', 'message', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+        'id', 'ownerId', 'workspaceId', 'workspaceName', 'deviceId', 'deviceName',
+        'operationId', 'status', 'version', 'message', 'createdAt'
+      ])
+        && data.id is int && data.id > 0
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.workspaceId is int && data.workspaceId > 0
+        && data.workspaceName is string && data.workspaceName.size() <= 120
+        && data.deviceId is string && data.deviceId.size() <= 128
+        && data.deviceName is string && data.deviceName.size() <= 120
+        && data.operationId is string && data.operationId.size() > 0 && data.operationId.size() <= 128
+        && isValidLogStatus(data.status)
+        && data.version is int && data.version >= 0
+        && data.message is string && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function parentWorkspaceOwned(userId, workspaceId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/users/$(userId)/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function parentWorkspaceOwnedAfter(userId, workspaceId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/workspaces/$(workspaceId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // Collection 1: /users/{userId} (PII isolated to owner; listing strictly disabled)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && isServerTimestamp(incoming().createdAt)
+        && isServerTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isServerTimestamp(incoming().updatedAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+
+      // Collection 2: /users/{userId}/workspaces/{workspaceId}
+      match /workspaces/{workspaceId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId)
+          && isValidWorkspace(incoming())
+          && isServerTimestamp(incoming().createdAt)
+          && isServerTimestamp(incoming().updatedAt)
+          && isServerTimestamp(incoming().lastCloudSavedAt);
+        allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId)
+          && isValidWorkspace(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && isServerTimestamp(incoming().updatedAt)
+          && (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'activeProjectId', 'projectName', 'description', 'currentPage', 'activeTab',
+                'workflowStage', 'selectedTasks', 'taskFilter', 'taskStageFilter', 'taskSort',
+                'taskViewMode', 'searchQuery', 'editorContent', 'notesContent', 'ui',
+                'version', 'taskCount', 'completedTaskCount', 'hasConflict',
+                'sourceDeviceId', 'sourceDeviceName', 'updatedAt', 'lastCloudSavedAt'
+              ])
+              && incoming().version >= existing().version
+              && isServerTimestamp(incoming().lastCloudSavedAt)
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['hasConflict', 'updatedAt'])
+            )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['projectName', 'description', 'updatedAt'])
+            )
+          );
+        allow delete: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+
+        // Collection 3: /users/{userId}/workspaces/{workspaceId}/tasks/{taskId}
+        match /tasks/{taskId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && isValidId(taskId)
+            && isOwner(userId) && parentWorkspaceOwned(userId, workspaceId);
+          allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(taskId)
+            && isOwner(userId)
+            && isValidWorkspaceTask(incoming())
+            && isServerTimestamp(incoming().createdAt)
+            && isServerTimestamp(incoming().updatedAt)
+            && parentWorkspaceOwnedAfter(userId, workspaceId);
+          allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(taskId)
+            && isOwner(userId)
+            && isValidWorkspaceTask(incoming())
+            && incoming().id == existing().id
+            && incoming().workspaceId == existing().workspaceId
+            && incoming().ownerId == existing().ownerId
+            && incoming().clientCreatedAt == existing().clientCreatedAt
+            && incoming().createdAt == existing().createdAt
+            && isServerTimestamp(incoming().updatedAt)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'imageDataUrl', 'imageName', 'completed',
+              'priority', 'assignee', 'stage', 'clientUpdatedAt', 'updatedAt'
+            ])
+            && parentWorkspaceOwnedAfter(userId, workspaceId);
+          allow delete: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(taskId)
+            && isOwner(userId) && parentWorkspaceOwnedAfter(userId, workspaceId);
+        }
+
+        // Collection 4: /users/{userId}/workspaces/{workspaceId}/snapshots/{versionId} (immutable history)
+        match /snapshots/{versionId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && isValidId(versionId)
+            && isOwner(userId) && parentWorkspaceOwned(userId, workspaceId);
+          allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(versionId)
+            && isOwner(userId)
+            && isValidWorkspaceSnapshot(incoming())
+            && isServerTimestamp(incoming().createdAt)
+            && parentWorkspaceOwnedAfter(userId, workspaceId);
+          allow update, delete: if false;
+        }
+
+        // Collection 5: /users/{userId}/workspaces/{workspaceId}/conflicts/{conflictId}
+        match /conflicts/{conflictId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && isValidId(conflictId)
+            && isOwner(userId) && parentWorkspaceOwned(userId, workspaceId);
+          allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(conflictId)
+            && isOwner(userId)
+            && isValidWorkspaceConflict(incoming())
+            && incoming().status == 'UNRESOLVED'
+            && incoming().resolutionStrategy == ''
+            && isServerTimestamp(incoming().createdAt)
+            && isServerTimestamp(incoming().updatedAt)
+            && parentWorkspaceOwnedAfter(userId, workspaceId);
+          allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isValidId(conflictId)
+            && isOwner(userId)
+            && isValidWorkspaceConflict(incoming())
+            && existing().status == 'UNRESOLVED'
+            && incoming().status == 'RESOLVED'
+            && incoming().resolutionStrategy in ['SERVER', 'LOCAL', 'KEEP_BOTH']
+            && incoming().id == existing().id
+            && incoming().workspaceId == existing().workspaceId
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && isServerTimestamp(incoming().updatedAt)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionStrategy', 'updatedAt'])
+            && parentWorkspaceOwnedAfter(userId, workspaceId);
+          allow delete: if false;
+        }
+      }
+
+      // Collection 6: /users/{userId}/devices/{deviceId}
+      match /devices/{deviceId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(deviceId) && isOwner(userId)
+          && isValidDevice(incoming())
+          && incoming().id == deviceId
+          && incoming().status in ['ACTIVE', 'OFFLINE']
+          && isServerTimestamp(incoming().lastSeen)
+          && isServerTimestamp(incoming().createdAt)
+          && isServerTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(deviceId) && isOwner(userId)
+          && isValidDevice(incoming())
+          && existing().status != 'REVOKED'
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isServerTimestamp(incoming().updatedAt)
+          && (
+            (
+              incoming().status in ['ACTIVE', 'OFFLINE']
+              && isServerTimestamp(incoming().lastSeen)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'deviceType', 'status', 'lastSeen', 'lastSyncAt', 'updatedAt'])
+            )
+            || (
+              incoming().status == 'REVOKED'
+              && incoming().revokedAt.size() > 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedAt', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Collection 7: /users/{userId}/syncLogs/{logId} (immutable audit log)
+      match /syncLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidSyncLog(incoming())
+          && isServerTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

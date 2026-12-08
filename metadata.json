@@ -1,0 +1,5 @@
+{
+  "name": "StateSync Web",
+  "description": "Offline-first, cross-device web workspace that captures, synchronizes, and reconstructs your working environment.",
+  "requestFramePermissions": []
+}
